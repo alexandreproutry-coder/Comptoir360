@@ -58,6 +58,49 @@ function wcol(c){var q=wq(c);q.id=c.id;
  return q}
 function wdb(d){return{collection:function(n){return wcol(d.collection(n))},doc:function(p){return wdoc(d.doc(p))}}}
 
+
+/* ---------- envoi de mails par Outlook (Microsoft Graph) ---------- */
+var MS={clientId:"458d8d26-b4f7-43c2-a8a3-88bacca3c55b",tenant:"fb90594d-2796-4033-8718-d037935a5e69",
+ lib:"https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js",scopes:["Mail.Send"]};
+var msalApp=null,msalP=null;
+function msalLoad(){
+ if(window.msal)return Promise.resolve();
+ if(msalP)return msalP;
+ msalP=new Promise(function(res,rej){var s=document.createElement('script');s.src=MS.lib;s.onload=function(){res()};s.onerror=function(){msalP=null;rej(new Error('lib'))};document.head.appendChild(s)});
+ return msalP}
+function msalGet(){
+ return msalLoad().then(function(){
+  if(msalApp)return msalApp;
+  var base=location.origin+location.pathname.replace(/[^\/]*$/,'');
+  var a=new window.msal.PublicClientApplication({auth:{clientId:MS.clientId,authority:'https://login.microsoftonline.com/'+MS.tenant,redirectUri:base},cache:{cacheLocation:'localStorage'}});
+  return a.initialize().then(function(){msalApp=a;return a})})}
+function msalToken(){
+ return msalGet().then(function(a){
+  var me=(auth&&auth.currentUser&&auth.currentUser.email)||'';
+  var acc=a.getAllAccounts();var ac=acc.filter(function(x){return me&&x.username&&x.username.toLowerCase()===me.toLowerCase()})[0]||acc[0];
+  var req={scopes:MS.scopes};
+  if(ac){req.account=ac;return a.acquireTokenSilent(req).catch(function(){return a.acquireTokenPopup(req)})}
+  req.loginHint=me||undefined;return a.loginPopup(req).then(function(r){return r})})
+ .then(function(r){return r.accessToken})}
+function addrs(v){return String(v||'').split(/[;,]/).map(function(x){return x.trim()}).filter(Boolean).map(function(x){return{emailAddress:{address:x}}})}
+function mailSend(o){
+ var to=addrs(o.to);if(!to.length)return Promise.reject({code:'no_to',message:'Pas d’adresse e-mail pour ce destinataire.'});
+ return msalToken().then(function(tk){
+  var msg={subject:String(o.subject||''),body:{contentType:'Text',content:String(o.body||'')},toRecipients:to};
+  var cc=addrs(o.cc);if(cc.length)msg.ccRecipients=cc;
+  return fetch('https://graph.microsoft.com/v1.0/me/sendMail',{method:'POST',headers:{'Authorization':'Bearer '+tk,'Content-Type':'application/json'},body:JSON.stringify({message:msg,saveToSentItems:true})})
+  .then(function(r){if(r.status===202||r.ok)return true;return r.text().then(function(x){var m='';try{m=JSON.parse(x).error.message}catch(e){}var e=new Error(m||('Erreur '+r.status));e.status=r.status;throw e})})},
+ function(e){throw e})}
+function mailErr(e){
+ var c=(e&&(e.errorCode||e.code))||'',m=String(e&&e.message||'');
+ if(c==='no_to')return m;
+ if(c==='lib'||/^lib$/.test(m))return 'Impossible de charger la connexion Microsoft. Vérifiez la connexion internet.';
+ if(c==='popup_window_error'||c==='empty_window_error')return 'Autorisez les fenêtres surgissantes pour ce site, puis recommencez.';
+ if(c==='user_cancelled'||c==='interaction_in_progress')return 'Connexion Microsoft annulée.';
+ if(e&&e.status===403||/consent|AADSTS65001|AADSTS90094|admin/i.test(m+c))return 'Microsoft demande une autorisation : contactez Alexandre (consentement de l’application à accorder).';
+ if(e&&e.status===401)return 'Connexion Microsoft expirée : recommencez.';
+ return 'Le mail n’est pas parti : '+(m||c||'erreur inconnue')}
+
 /* ---------- connexion ---------- */
 var app,auth,fs,raw,ready,readyRes;
 ready=new Promise(function(r){readyRes=r});
@@ -127,6 +170,6 @@ window.claude={use:function(n){
    var r=new FileReader();r.onload=function(){res({id:'f'+Date.now().toString(36),url:String(r.result),sizeBytes:f.size,contentType:f.type})};r.onerror=function(){rej({code:'read',message:'Lecture impossible.'})};r.readAsDataURL(f)})}});
  return Promise.resolve(null)}};
 
-window.C360={enc:enc,dec:dec,ready:ready,raw:function(){return raw},auth:function(){return auth},maxFile:MAXF};
+window.C360={mail:{send:mailSend,err:mailErr},enc:enc,dec:dec,ready:ready,raw:function(){return raw},auth:function(){return auth},maxFile:MAXF};
 init();
 })();
