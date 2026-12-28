@@ -88,6 +88,7 @@ function mailSend(o){
  return msalToken().then(function(tk){
   var msg={subject:String(o.subject||''),body:{contentType:'Text',content:String(o.body||'')},toRecipients:to};
   var cc=addrs(o.cc);if(cc.length)msg.ccRecipients=cc;
+  if(o.attachments&&o.attachments.length)msg.attachments=o.attachments.map(function(a){return{'@odata.type':'#microsoft.graph.fileAttachment',name:a.name,contentType:a.type||'application/octet-stream',contentBytes:a.b64}});
   return fetch('https://graph.microsoft.com/v1.0/me/sendMail',{method:'POST',headers:{'Authorization':'Bearer '+tk,'Content-Type':'application/json'},body:JSON.stringify({message:msg,saveToSentItems:true})})
   .then(function(r){if(r.status===202||r.ok)return true;return r.text().then(function(x){var m='';try{m=JSON.parse(x).error.message}catch(e){}var e=new Error(m||('Erreur '+r.status));e.status=r.status;throw e})})},
  function(e){throw e})}
