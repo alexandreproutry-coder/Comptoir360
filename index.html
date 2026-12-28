@@ -855,6 +855,19 @@ function buildCliPdf(c){return loadPdfLib().then(function(L){return L.PDFDocumen
   return doc.save()})})}).then(function(bytes){return new Blob([bytes],{type:'application/pdf'})})}
 function pdfName(n){n=n||'document';return /\.pdf$/i.test(n)?n:n+'.pdf'}
 function getBlob(url){return fetch(url).then(function(r){if(!r.ok)throw 0;return r.blob()})}
+function omDo(o){
+ if(!window.C360||!window.C360.mail){toast('Envoi par Outlook indisponible ici');return}
+ if(S.omb){toast('Un envoi est déjà en cours');return}
+ if(o.ask&&!window.confirm('Envoyer ce mail par Outlook ?\n\nÀ : '+o.to+'\nObjet : '+o.sj))return;
+ S.omb=1;toast('Envoi en cours…');
+ window.C360.mail.send({to:o.to,subject:o.sj,body:o.bd}).then(function(){S.omb=0;
+  var ref=null;if(o.cid){if(o.cl){var c0=find((S.tc||{})[o.cl]||[],o.cid);if(c0)ref={col:o.cl,c:c0}}else{['clients','ag_clients','sd_clients','prospects'].forEach(function(k){if(ref)return;var c1=find((S.tc||{})[k]||[],o.cid);if(c1)ref={col:k,c:c1}})}}
+  var msg='Mail envoyé à '+o.to;
+  if(ref&&S.db){var now=new Date().toISOString();S.db.collection(ref.col).doc(ref.c.id).update({suivi:(ref.c.suivi||[]).concat([{k:'histo',t:'E-mail',txt:'« '+o.sj+' » envoyé par Outlook à '+o.to,par:S.me||'',ts:now,date:ymd(new Date())}]),modifLe:now}).then(function(){toast(msg+' · noté dans la fiche')},function(){toast(msg+' (la note dans la fiche n’a pas pu être enregistrée)')})}
+  else toast(msg+(o.cid?'':' · fiche non reconnue, rien noté'));
+  if(o.pr&&S.edit&&S.edit.id)try{A.pmarksent()}catch(e){}
+  if(o.done)o.done()
+ },function(e){S.omb=0;toast(window.C360.mail.err(e))})}
 function sharePdf(url,nom,blob){var nm=pdfName(nom);
  var go=function(b){var file=new File([b],nm,{type:'application/pdf'});
   var viaDl=function(){if(!S.dl){toast('Partage indisponible ici.');return Promise.resolve(false)}return S.dl.save({filename:nm,data:b}).then(function(){return true},function(e){if(!(e&&e.code==='declined'))toast('Partage impossible.');return false})};
@@ -1833,7 +1846,7 @@ function cliFiche(c,pn,only){CFO_ALL=!!only;var sec=secOf(c),os=cliOrders(c),las
  var tabs=(CFP?[]:[['visite','Visite','<path d="M3 12l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>']]).concat([['fiche',(CFP?'Fiche prospect':'Fiche client'),'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>'],['crm','CRM','<path d="M21 12a8 8 0 01-11.6 7.1L4 21l1.9-5.4A8 8 0 1121 12z"/>'],['hp','Historique produits','<path d="M12 2l8 4.5v9L12 20l-8-4.5v-9L12 2z"/><path d="M4 6.5L12 11l8-4.5M12 11v9"/>'],['ho','Historique commandes','<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>']]).map(function(t){return '<button class="cft" data-act="cftab" data-v="'+t[0]+'" style="flex:none;display:inline-flex;align-items:center;gap:6px;border:0;border-bottom:3px solid '+(tb===t[0]?'#b8963f':'transparent')+';background:none;padding:10px 12px;font:inherit;font-size:13px;font-weight:700;color:'+(tb===t[0]?'var(--fg)':'var(--mut)')+';cursor:pointer;white-space:nowrap">'+'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+t[2]+'</svg>'+t[1]+'</button>'}).join('');
  var body='';
  if(tb==='visite'){body=cliVisite(c,os,sec,fr,jp)}else if(tb==='fiche'){
-  var mails=c.email?'<a href="mailto:'+esc(c.email)+'">'+esc(c.email)+'</a>':'';
+  var mails=c.email?(window.C360&&window.C360.mail?'<a role="button" tabindex="0" data-act="omcomp" data-to="'+esc(c.email)+'" data-cid="'+esc(c.id||'')+'" style="font-weight:700;color:#0b5aa6;text-decoration:underline;cursor:pointer">'+esc(c.email)+'</a> <span class="muted" style="font-size:12px">· toucher pour écrire</span>':'<a href="mailto:'+esc(c.email)+'">'+esc(c.email)+'</a>'):'';
   var fam=fournOf(os);
   body='<div style="text-align:center;padding:14px 0 10px;border-bottom:1px solid #b8963f"><b style="font-size:16px">'+esc(c.nom||'')+'</b>'+(c.forme?'<div class="muted" style="font-size:13px">'+esc(c.forme)+'</div>':'')+'<div style="display:flex;gap:8px;justify-content:center;margin-top:8px;flex-wrap:wrap">'+(c.typeCli?'<span style="border:1px solid #b8963f;color:#b8963f;border-radius:999px;padding:1px 10px;font-size:12px;font-weight:700">'+esc(c.typeCli)+'</span>':'')+(c.famille?'<span style="background:#a3224f;color:#fff;border-radius:6px;padding:2px 9px;font-size:12px;font-weight:700">'+esc(c.famille)+'</span>':'')+'</div></div>'+
   cfH('user','Contact')+'<div>'+cfRow('Numéro client',c.numero)+cfRow('Contact n°1',(c.contactNom||c.contactPrenom)?[c.civ,c.contactNom,c.contactPrenom].filter(Boolean).join(' '):c.contact)+cfRow('Fonction',c.fonction)+cfRow('e-mail',c.email,mails?mails+((c.mailCom||c.mailAdm)?'<div class="muted" style="font-size:12px;font-style:italic">mail par défaut : '+[c.mailCom?'commercial':'',c.mailAdm?'administratif':''].filter(Boolean).join(' | ')+'</div>':''):'')+cfRow('Téléphone fixe',c.tel)+cfRow('Téléphone portable',c.tel2)+cfRow('Fax',c.fax)+cfRow('Contact commercial',c.contactCom)+cfRow('Contact administratif',c.contactAdm)+cfRow('Mailing',c.noMail?'Ne souhaite pas recevoir de mail':c.mailing)+cfRow('Newsletter',c.newsletter===true?'Abonné':c.newsletter)+(c.autresContacts||[]).map(function(x,i){return cfRow('Contact n°'+(i+2),[x.civ,x.nom,x.pre].filter(Boolean).join(' ')+(x.fon?' · '+x.fon:'')+(x.mail?' · '+x.mail:'')+(x.tel||x.mob?' · '+(x.tel||x.mob):''))}).join('')+'</div>'+
@@ -3552,18 +3565,23 @@ var A={
  pchknone:function(){prosFours().forEach(function(f,i){var el=document.getElementById('p-tf-'+i);if(el)el.checked=false})},
  pmail:function(){var E=S.edit;if(!E)return;var ck=prosFours().map(function(f,i){var el=document.getElementById('p-tf-'+i);return el&&el.checked});var d=Object.assign(E.data,readPros());prosFours().forEach(function(f,i){var el=document.getElementById('p-tf-'+i);if(el)el.checked=ck[i]});if(!ck.some(Boolean))return ferr('Cochez au moins un fournisseur.');ferr('');E.data.mailOut={to:d.email||'',subj:prosMailText(d,d.mailS),body:prosMailText(d,d.mailB)};render();prosFours().forEach(function(f,i){var el=document.getElementById('p-tf-'+i);if(el)el.checked=ck[i]})},
  pmailsave:function(){var E=S.edit;if(!E)return;var d=Object.assign(E.data,readPros()),k=normN(d.famille||'');ls('v20.mailtpl.'+k+'.s',d.mailS||'');ls('v20.mailtpl.'+k+'.b',d.mailB||'');toast('Mail type enregistré'+(d.famille?' pour « '+d.famille+' »':''))},
- omsend:function(d,t){var to=t&&t.getAttribute('data-to')||'',sj=t&&t.getAttribute('data-s')||'',bd=d.v||'',cid=t&&t.getAttribute('data-cid')||'',cl=t&&t.getAttribute('data-col')||'',pr=t&&t.getAttribute('data-pros')==='1';
- if(!window.C360||!window.C360.mail){toast('Envoi par Outlook indisponible ici');return}
- if(S.omb){toast('Un envoi est déjà en cours');return}
- if(!window.confirm('Envoyer ce mail par Outlook ?\n\nÀ : '+to+'\nObjet : '+sj))return;
- S.omb=1;toast('Envoi en cours…');
- window.C360.mail.send({to:to,subject:sj,body:bd}).then(function(){S.omb=0;
-  var ref=null;if(cid){if(cl){var c0=find((S.tc||{})[cl]||[],cid);if(c0)ref={col:cl,c:c0}}else{['clients','ag_clients','sd_clients','prospects'].forEach(function(k){if(ref)return;var c1=find((S.tc||{})[k]||[],cid);if(c1)ref={col:k,c:c1}})}}
-  var msg='Mail envoyé à '+to;
-  if(ref&&S.db){var now=new Date().toISOString();S.db.collection(ref.col).doc(ref.c.id).update({suivi:(ref.c.suivi||[]).concat([{k:'histo',t:'E-mail',txt:'« '+sj+' » envoyé par Outlook à '+to,par:S.me||'',ts:now,date:ymd(new Date())}]),modifLe:now}).then(function(){toast(msg+' · noté dans la fiche')},function(){toast(msg+' (la note dans la fiche n’a pas pu être enregistrée)')})}
-  else toast(msg+(cid?'':' · fiche non reconnue, rien noté'));
-  if(pr&&S.edit&&S.edit.id)try{A.pmarksent()}catch(e){}
- },function(e){S.omb=0;toast(window.C360.mail.err(e))})},
+ omsend:function(d,t){omDo({to:t&&t.getAttribute('data-to')||'',sj:t&&t.getAttribute('data-s')||'',bd:d.v||'',cid:t&&t.getAttribute('data-cid')||'',cl:t&&t.getAttribute('data-col')||'',pr:t&&t.getAttribute('data-pros')==='1',ask:true})},
+ omcomp:function(d,t){var to=t&&t.getAttribute('data-to')||'',cid=t&&t.getAttribute('data-cid')||'';if(!window.C360||!window.C360.mail){toast('Envoi par Outlook indisponible ici');return}
+  var c=null;if(cid)['clients','ag_clients','sd_clients','prospects'].forEach(function(k){if(!c)c=find((S.tc||{})[k]||[],cid)});
+  var x=document.getElementById('omc');if(x)x.remove();x=document.createElement('div');x.id='omc';x.className='sheet';x.style.zIndex=80;
+  x.setAttribute('data-cid',cid);
+  x.innerHTML='<div><div class="bar"><h1 style="margin:0;font-size:17px">Nouveau mail'+(c&&c.nom?' · '+esc(c.nom):'')+'</h1><button class="btn sec" data-act="omcx">Fermer</button></div>'+
+   '<label for="om-to">À</label><input id="om-to" type="text" value="'+esc(to)+'">'+
+   '<label for="om-s">Objet</label><input id="om-s" type="text" value="">'+
+   '<label for="om-b">Message</label><textarea id="om-b" rows="12" style="width:100%">'+esc((c?relHi(c):'Bonjour,')+'\n\n\n\nCordialement,\n'+(S.me||''))+'</textarea>'+
+   '<div class="muted" style="font-size:12px;margin:6px 0">Le mail part de votre boîte Outlook (visible dans vos éléments envoyés) et est noté dans la fiche.</div>'+
+   '<div style="display:grid;gap:8px;margin-top:8px"><button class="btn full" data-act="omcsend">Envoyer par Outlook</button><button class="btn sec full" data-act="omcx">Annuler</button></div></div>';
+  document.body.appendChild(x);var e=document.getElementById('om-s');if(e)e.focus()},
+ omcx:function(){var x=document.getElementById('omc');if(x)x.remove()},
+ omcsend:function(){var x=document.getElementById('omc');if(!x)return;var g=function(i){var e=document.getElementById(i);return e?e.value:''};
+  var to=g('om-to').trim(),sj=g('om-s').trim(),bd=g('om-b');
+  if(!to){toast('Indiquez le destinataire.');return}if(!sj){toast('Indiquez l’objet du mail.');return}if(!bd.trim()){toast('Le message est vide.');return}
+  omDo({to:to,sj:sj,bd:bd,cid:x.getAttribute('data-cid')||'',cl:'',pr:false,ask:true,done:function(){A.omcx()}})},
  pmailcopy:function(){var el=document.getElementById('p-mo');if(!el)return;var done=function(){toast('Mail copié')};try{navigator.clipboard.writeText(el.value).then(done,function(){el.select();document.execCommand('copy');done()})}catch(e){el.select();try{document.execCommand('copy');done()}catch(e2){}}},
  pmarksent:function(){prosFours().forEach(function(f,i){var el=document.getElementById('p-tf-'+i);if(el&&el.checked)el.dataset.sent='1'});A.psave()},
  pdffam:function(d){if(!needDb())return;var fo=find(S.fournisseurs,d.id);if(!fo)return;var pr=String(d.v).split('|'),ix=parseInt(pr[0],10),fam=pr.slice(1).join('|'),l=ftList(fo).map(function(z){return Object.assign({},z)});if(!l[ix])return;var fm=(l[ix].fams||[]).slice(),k=fm.indexOf(fam);if(k>=0)fm.splice(k,1);else fm.push(fam);l[ix].fams=fm;S.db.collection(COL('fournisseurs')).doc(d.id).update({tarifsPdf:l}).then(function(){toast('Catégorie du tarif mise à jour')},function(){toast('Action impossible.')})},
