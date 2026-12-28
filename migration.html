@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reprise des données · Comptoir 360</title>
+<style>
+body{margin:0;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f4f6fa;color:#111}
+main{max-width:640px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:22px;color:#091c3d;margin:0 0 4px}
+.card{background:#fff;border:1px solid #d9dee8;border-radius:14px;padding:16px;margin:16px 0}
+button{font:inherit;font-weight:700;padding:14px 18px;border:0;border-radius:10px;background:#091c3d;color:#fff;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+progress{width:100%;height:18px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:4px 6px;border-bottom:1px solid #e3e7ef;text-align:left}td.n,th.n{text-align:right}
+.ok{color:#1f7a3d;font-weight:700}.ko{color:#b3261e;font-weight:700}.mut{color:#5b6475;font-size:14px}
+</style></head><body><main>
+<h1>Reprise des données</h1>
+<div class="mut">Comptoir 360 by Vingt sur Vins · à faire une seule fois</div>
+<div class="card">
+ <b>1. Choisissez votre fichier de migration</b>
+ <p class="mut">C’est le fichier « comptoir360-migration-….json » téléchargé depuis l’ancienne version (Réglages, Sauvegarde, « Préparer la migration »).</p>
+ <input type="file" id="f" accept=".json,application/json">
+ <div id="info" style="margin-top:12px"></div>
+</div>
+<div class="card">
+ <b>2. Lancez l’import</b>
+ <p class="mut">Vous pouvez relancer sans risque : une fiche déjà importée est simplement remplacée par la même. Gardez cette page ouverte jusqu’à la fin.</p>
+ <button id="go" disabled>Importer les données</button>
+ <div style="margin:14px 0 6px"><progress id="pg" value="0" max="1"></progress></div>
+ <div id="st" class="mut">En attente du fichier.</div>
+ <div id="log" style="margin-top:10px;font-size:14px"></div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="c360-fb.js"></script>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},ITEMS=[],SIG='',data=null;
+function nf(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0')}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function say(t,c){var e=$('st');e.className=c||'mut';e.textContent=t}
+$('f').addEventListener('change',function(){
+ var f=this.files&&this.files[0];$('go').disabled=true;if(!f)return;say('Lecture du fichier…');
+ f.text().then(function(x){var o;try{o=JSON.parse(x)}catch(e){o=null}
+  if(!o||o.application!=='Comptoir 360'||o.type!=='migration'||!o.collections){say('Ce fichier n’est pas un fichier de migration Comptoir 360.','ko');$('info').innerHTML='';return}
+  data=o;ITEMS=[];var rows='',tot=0,names=Object.keys(o.collections).sort();
+  names.forEach(function(c){var L=o.collections[c]||[];L.forEach(function(d){ITEMS.push([c,d.id,d.d])});tot+=L.length;if(L.length)rows+='<tr><td>'+esc(c)+'</td><td class="n">'+nf(L.length)+'</td></tr>'});
+  SIG='c360.mig.'+(o.date||'')+'.'+tot;
+  var done=parseInt(localStorage.getItem(SIG)||'0',10)||0;
+  $('info').innerHTML='<div><b>'+nf(tot)+'</b> fiches · fichier du '+esc(String(o.date||'').slice(0,10))+(o.par?' par '+esc(o.par):'')+'</div><table style="margin-top:8px"><tr><th>Collection</th><th class="n">Fiches</th></tr>'+rows+'</table>'+
+   (tot>18000?'<p class="mut">L’offre gratuite de Firebase autorise 20 000 écritures par jour : si la limite est atteinte, l’import s’arrête et reprend demain exactement où il en était.</p>':'')+
+   (done?'<p class="mut">Import déjà commencé : '+nf(done)+' fiches faites. Il reprendra à la suite.</p>':'');
+  $('pg').max=Math.max(tot,1);$('pg').value=done;$('go').disabled=!tot;say(done?'Prêt à reprendre.':'Prêt à importer.');
+ },function(){say('Fichier illisible.','ko')})});
+$('go').addEventListener('click',function(){
+ if(!ITEMS.length)return;var btn=this;btn.disabled=true;$('log').innerHTML='';
+ var raw=window.C360.raw(),enc=window.C360.enc,i=parseInt(localStorage.getItem(SIG)||'0',10)||0,bad=[],N=ITEMS.length;
+ function quota(e){return e&&(e.code==='resource-exhausted'||/quota/i.test(String(e.message||'')))}
+ function one(k){var it=ITEMS[k];return raw.collection(it[0]).doc(String(it[1])).set(enc(it[2]))}
+ function step(){
+  if(i>=N){localStorage.setItem(SIG,String(N));$('pg').value=N;
+   say(bad.length?'Terminé, avec '+bad.length+' fiche(s) non importée(s).':'Terminé : toutes les données sont importées.',bad.length?'ko':'ok');
+   if(bad.length)$('log').innerHTML='<b>Fiches non importées :</b><br>'+bad.map(esc).join('<br>');
+   else $('log').innerHTML='Vous pouvez ouvrir l’application et vérifier vos clients et vos commandes.';
+   return}
+  var b=raw.batch(),k=i,bytes=0,n=0;
+  while(k<N&&n<200&&bytes<3e6){var it=ITEMS[k];b.set(raw.collection(it[0]).doc(String(it[1])),enc(it[2]));bytes+=JSON.stringify(it[2]).length;k++;n++}
+  b.commit().then(function(){i=k;localStorage.setItem(SIG,String(i));$('pg').value=i;say(nf(i)+' / '+nf(N)+' fiches importées…');setTimeout(step,0)},function(e){
+   if(quota(e)){say('Limite gratuite du jour atteinte ('+nf(i)+' fiches faites). Revenez demain avec le même fichier : l’import reprendra ici.','ko');btn.disabled=false;return}
+   /* une fiche pose problème : on les passe une par une pour isoler la coupable */
+   var j=i,chain=Promise.resolve(),stop=false;
+   for(;j<k;j++)(function(q){chain=chain.then(function(){if(stop)return;return one(q).catch(function(er){if(quota(er)){stop=true;throw er}bad.push(ITEMS[q][0]+'/'+ITEMS[q][1]+' ('+(er.code||'erreur')+')')})})})(j);
+   chain.then(function(){i=k;localStorage.setItem(SIG,String(i));$('pg').value=i;say(nf(i)+' / '+nf(N)+' fiches importées…');setTimeout(step,0)},function(er2){say('Limite gratuite du jour atteinte. Revenez demain avec le même fichier.','ko');btn.disabled=false})})}
+ say('Import en cours…');step()});
+})();
+</script></main></body></html>
