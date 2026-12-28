@@ -39,7 +39,20 @@ function wdoc(r){return{id:r.id,path:r.path,
  get:function(){return r.get().then(wsnap)},
  onSnapshot:function(a,b){return r.onSnapshot(function(s){a(wsnap(s))},b)},
  collection:function(n){return wcol(r.collection(n))}}}
+/* Une seule écoute Firestore par collection, partagée par tous les écrans.
+   Sans cela, chaque écran relit toute la collection : on dépasserait vite les 50 000 lectures gratuites par jour. */
+var HUB={};
+function hubSub(c,a,b){
+ var key=c.path||c.id,h=HUB[key];
+ if(!h)h=HUB[key]={ls:[],un:null,last:null,kill:null,seq:0};
+ clearTimeout(h.kill);
+ var me={a:a,b:b,on:true};h.ls.push(me);
+ if(!h.un){h.un=c.onSnapshot(function(s){var w=wqs(s);h.last=w;h.ls.slice().forEach(function(l){if(l.on)l.a(w)})},function(e){h.ls.slice().forEach(function(l){if(l.on&&l.b)l.b(e)});try{if(h.un)h.un()}catch(x){}h.un=null;h.last=null})}
+ else if(h.last){var w0=h.last;setTimeout(function(){if(me.on)a(w0)},0)}
+ return function(){me.on=false;h.ls=h.ls.filter(function(x){return x!==me});
+  if(!h.ls.length){clearTimeout(h.kill);h.kill=setTimeout(function(){if(!h.ls.length&&h.un){try{h.un()}catch(x){}h.un=null;h.last=null}},120000)}}}
 function wcol(c){var q=wq(c);q.id=c.id;
+ q.onSnapshot=function(a,b){return hubSub(c,a,b)};
  q.doc=function(id){return wdoc(id===undefined?c.doc():c.doc(id))};
  q.add=function(d){return c.add(enc(d)).then(wdoc)};
  return q}
