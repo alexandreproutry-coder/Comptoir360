@@ -56,10 +56,9 @@ function banner(t){
 function loginUI(){
  var o=document.getElementById('c360-login');if(o)return o;
  o=document.createElement('div');o.id='c360-login';
- o.style.cssText='position:fixed;inset:0;z-index:2147483600;background:#091c3d;display:flex;align-items:center;justify-content:center;padding:16px;font:16px -apple-system,BlinkMacSystemFont,sans-serif';
- o.innerHTML='<form id="c360-lf" style="background:#fff;color:#111;border-radius:16px;padding:24px;width:100%;max-width:380px;box-sizing:border-box;display:grid;gap:12px">'+
-  '<div style="font-size:22px;font-weight:800;color:#091c3d">Comptoir <span style="color:#c41f45">360</span></div>'+
-  '<div style="font-size:14px;color:#555;margin-top:-6px">by Vingt sur Vins</div>'+
+ o.style.cssText='position:fixed;inset:0;z-index:2147483600;background:#091c3d;display:flex;flex-direction:column;gap:20px;align-items:center;justify-content:center;padding:16px;overflow:auto;font:16px -apple-system,BlinkMacSystemFont,sans-serif';
+ o.innerHTML='<img src="logo.jpg" alt="Comptoir 360 by Vingt sur Vins" onerror="this.style.display=\'none\'" style="display:block;width:100%;max-width:340px;height:auto">'+'<form id="c360-lf" style="background:#fff;color:#111;border-radius:16px;padding:24px;width:100%;max-width:380px;box-sizing:border-box;display:grid;gap:12px">'+
+  '<div style="font-size:18px;font-weight:800;color:#091c3d">Connexion</div>'+
   '<label style="font-size:14px;font-weight:600">Adresse e-mail<input id="c360-em" type="email" autocomplete="username" required style="display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:12px;font:inherit;border:1px solid #bbb;border-radius:10px"></label>'+
   '<label style="font-size:14px;font-weight:600">Mot de passe<input id="c360-pw" type="password" autocomplete="current-password" required style="display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:12px;font:inherit;border:1px solid #bbb;border-radius:10px"></label>'+
   '<div id="c360-er" role="alert" style="color:#b3261e;font-size:14px;min-height:18px"></div>'+
