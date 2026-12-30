@@ -74,11 +74,11 @@ function msalGet(){
   var base=location.origin+location.pathname.replace(/[^\/]*$/,'');
   var a=new window.msal.PublicClientApplication({auth:{clientId:MS.clientId,authority:'https://login.microsoftonline.com/'+MS.tenant,redirectUri:base},cache:{cacheLocation:'localStorage'}});
   return a.initialize().then(function(){msalApp=a;return a})})}
-function msalToken(){
+function msalToken(scopes){
  return msalGet().then(function(a){
   var me=(auth&&auth.currentUser&&auth.currentUser.email)||'';
   var acc=a.getAllAccounts();var ac=acc.filter(function(x){return me&&x.username&&x.username.toLowerCase()===me.toLowerCase()})[0]||acc[0];
-  var req={scopes:MS.scopes};
+  var req={scopes:scopes||MS.scopes};
   if(ac){req.account=ac;return a.acquireTokenSilent(req).catch(function(){return a.acquireTokenPopup(req)})}
   req.loginHint=me||undefined;return a.loginPopup(req).then(function(r){return r})})
  .then(function(r){return r.accessToken})}
@@ -92,15 +92,23 @@ function mailSend(o){
   return fetch('https://graph.microsoft.com/v1.0/me/sendMail',{method:'POST',headers:{'Authorization':'Bearer '+tk,'Content-Type':'application/json'},body:JSON.stringify({message:msg,saveToSentItems:true})})
   .then(function(r){if(r.status===202||r.ok)return true;return r.text().then(function(x){var m='';try{m=JSON.parse(x).error.message}catch(e){}var e=new Error(m||('Erreur '+r.status));e.status=r.status;throw e})})},
  function(e){throw e})}
-function mailErr(e){
+function mailList(o){
+ o=o||{};var box=String(o.box||'').trim();
+ return msalToken(box?['Mail.Read','Mail.Read.Shared']:['Mail.Read']).then(function(tk){
+  var u='https://graph.microsoft.com/v1.0/'+(box?'users/'+encodeURIComponent(box):'me')+'/mailFolders/inbox/messages?$top='+(o.top||50)+'&$orderby=receivedDateTime%20desc&$select=id,subject,from,receivedDateTime,hasAttachments,bodyPreview,webLink'+(o.since?'&$filter=receivedDateTime%20ge%20'+encodeURIComponent(o.since):'');
+  return fetch(u,{headers:{'Authorization':'Bearer '+tk}}).then(function(r){
+   if(r.ok)return r.json().then(function(j){return j.value||[]});
+   return r.text().then(function(x){var m='';try{m=JSON.parse(x).error.message}catch(e){}var e=new Error(m||('Erreur '+r.status));e.status=r.status;throw e})})})}
+function mailErr(e,rd){
  var c=(e&&(e.errorCode||e.code))||'',m=String(e&&e.message||'');
  if(c==='no_to')return m;
  if(c==='lib'||/^lib$/.test(m))return 'Impossible de charger la connexion Microsoft. Vérifiez la connexion internet.';
  if(c==='popup_window_error'||c==='empty_window_error')return 'Autorisez les fenêtres surgissantes pour ce site, puis recommencez.';
  if(c==='user_cancelled'||c==='interaction_in_progress')return 'Connexion Microsoft annulée.';
  if(e&&e.status===403||/consent|AADSTS65001|AADSTS90094|admin/i.test(m+c))return 'Microsoft demande une autorisation : contactez Alexandre (consentement de l’application à accorder).';
+ if(rd&&e&&(e.status===404||/MailboxNotEnabled|ErrorAccessDenied|ErrorItemNotFound/i.test(m+c)))return 'Boîte introuvable ou accès non accordé à votre compte : vérifiez l’adresse et vos droits sur cette boîte.';
  if(e&&e.status===401)return 'Connexion Microsoft expirée : recommencez.';
- return 'Le mail n’est pas parti : '+(m||c||'erreur inconnue')}
+ return (rd?'Lecture des mails impossible : ':'Le mail n’est pas parti : ')+(m||c||'erreur inconnue')}
 
 /* ---------- connexion ---------- */
 var app,auth,fs,raw,ready,readyRes;
@@ -171,6 +179,6 @@ window.claude={use:function(n){
    var r=new FileReader();r.onload=function(){res({id:'f'+Date.now().toString(36),url:String(r.result),sizeBytes:f.size,contentType:f.type})};r.onerror=function(){rej({code:'read',message:'Lecture impossible.'})};r.readAsDataURL(f)})}});
  return Promise.resolve(null)}};
 
-window.C360={mail:{send:mailSend,err:mailErr},enc:enc,dec:dec,ready:ready,raw:function(){return raw},auth:function(){return auth},maxFile:MAXF};
+window.C360={mail:{send:mailSend,list:mailList,err:mailErr},enc:enc,dec:dec,ready:ready,raw:function(){return raw},auth:function(){return auth},maxFile:MAXF};
 init();
 })();
